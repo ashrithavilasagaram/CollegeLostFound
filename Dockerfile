@@ -9,8 +9,11 @@ RUN mvn clean package -DskipTests
 
 FROM tomcat:10.1-jdk17-temurin
 
+# Change Tomcat HTTP port from 8080 to 10000
+RUN sed -i 's/port="8080"/port="10000"/' /usr/local/tomcat/conf/server.xml
+
 COPY --from=build /app/target/CollegeLostFound.war /usr/local/tomcat/webapps/ROOT.war
 
-EXPOSE 8080
+EXPOSE 10000
 
 CMD ["catalina.sh", "run"]
