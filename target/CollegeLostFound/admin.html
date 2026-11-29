@@ -1,0 +1,365 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Admin Dashboard - College Lost and Found</title>
+
+<style>
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    font-family: Arial, sans-serif;
+}
+
+body {
+    background: #f3f4f8;
+    color: #222;
+}
+
+header {
+    background: #242b45;
+    color: white;
+    padding: 20px 30px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+header h2 {
+    font-size: 22px;
+}
+
+header button {
+    background: #ef4444;
+    color: white;
+    border: none;
+    padding: 10px 18px;
+    border-radius: 5px;
+    cursor: pointer;
+}
+
+.container {
+    padding: 30px;
+}
+
+h2.section-title {
+    margin: 25px 0 15px;
+    color: #242b45;
+}
+
+.message {
+    margin: 15px 0;
+    color: #2563eb;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    background: white;
+    margin-bottom: 30px;
+    box-shadow: 0 2px 8px #00000010;
+}
+
+th, td {
+    padding: 13px;
+    border-bottom: 1px solid #ddd;
+    text-align: left;
+    font-size: 14px;
+}
+
+th {
+    background: #e8eaf2;
+}
+
+button.action {
+    border: none;
+    padding: 8px 12px;
+    border-radius: 4px;
+    color: white;
+    cursor: pointer;
+    margin: 3px;
+}
+
+.approve {
+    background: #16a34a;
+}
+
+.reject {
+    background: #dc2626;
+}
+
+.return {
+    background: #2563eb;
+}
+
+@media(max-width: 700px) {
+    .container {
+        padding: 12px;
+        overflow-x: auto;
+    }
+
+    table {
+        min-width: 750px;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+    <h2>College Lost and Found - Admin</h2>
+    <button onclick="logout()">Logout</button>
+</header>
+
+<div class="container">
+
+    <h2 class="section-title">Pending Found Item Reports</h2>
+    <p id="reportMessage" class="message"></p>
+
+    <table>
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Item</th>
+                <th>Category</th>
+                <th>Description</th>
+                <th>Location</th>
+                <th>Date</th>
+                <th>Student</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+        <tbody id="reportsBody">
+            <tr><td colspan="8">Loading...</td></tr>
+        </tbody>
+    </table>
+
+    <h2 class="section-title">Student Claims</h2>
+    <p id="claimMessage" class="message"></p>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Claim ID</th>
+                <th>Claimant</th>
+                <th>Lost Item</th>
+                <th>Found Item</th>
+                <th>Finder</th>
+                <th>Ownership Details</th>
+                <th>Status</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+        <tbody id="claimsBody">
+            <tr><td colspan="8">Loading...</td></tr>
+        </tbody>
+    </table>
+
+</div>
+
+<script>
+
+async function loadReports() {
+    const body = document.getElementById("reportsBody");
+
+    try {
+        const response = await fetch("api/admin/found-reports");
+
+        if (response.status === 401 || response.status === 403) {
+            body.innerHTML = "<tr><td colspan='8'>Admin login required.</td></tr>";
+            return;
+        }
+
+        if (!response.ok) throw new Error("Could not load reports");
+
+        const reports = await response.json();
+
+        body.innerHTML = "";
+
+        if (reports.length === 0) {
+            body.innerHTML =
+                "<tr><td colspan='8'>No pending found reports.</td></tr>";
+            return;
+        }
+
+        reports.forEach(item => {
+            body.innerHTML += `
+                <tr>
+                    <td>${item.item_id}</td>
+                    <td>${escapeHTML(item.item_name)}</td>
+                    <td>${escapeHTML(item.category)}</td>
+                    <td>${escapeHTML(item.description)}</td>
+                    <td>${escapeHTML(item.location)}</td>
+                    <td>${escapeHTML(item.item_date)}</td>
+                    <td>${escapeHTML(item.full_name)}</td>
+                    <td>
+                        <button class="action approve"
+                            onclick="reviewFound(${item.item_id}, 'APPROVED')">
+                            Approve
+                        </button>
+                        <button class="action reject"
+                            onclick="reviewFound(${item.item_id}, 'REJECTED')">
+                            Reject
+                        </button>
+                    </td>
+                </tr>
+            `;
+        });
+
+    } catch (error) {
+        body.innerHTML =
+            "<tr><td colspan='8'>Error loading found reports.</td></tr>";
+    }
+}
+
+async function loadClaims() {
+    const body = document.getElementById("claimsBody");
+
+    try {
+        const response = await fetch("api/admin/claims");
+
+        if (response.status === 401 || response.status === 403) {
+            body.innerHTML = "<tr><td colspan='8'>Admin login required.</td></tr>";
+            return;
+        }
+
+        if (!response.ok) throw new Error("Could not load claims");
+
+        const claims = await response.json();
+
+        body.innerHTML = "";
+
+        if (claims.length === 0) {
+            body.innerHTML =
+                "<tr><td colspan='8'>No claims available.</td></tr>";
+            return;
+        }
+
+        claims.forEach(claim => {
+            let actions = "";
+
+            if (claim.claim_status === "PENDING") {
+                actions = `
+                    <button class="action approve"
+                        onclick="reviewClaim(${claim.claim_id}, 'APPROVED')">
+                        Approve
+                    </button>
+                    <button class="action reject"
+                        onclick="reviewClaim(${claim.claim_id}, 'REJECTED')">
+                        Reject
+                    </button>
+                `;
+            } else if (claim.claim_status === "APPROVED") {
+                actions = `
+                    <button class="action return"
+                        onclick="reviewClaim(${claim.claim_id}, 'RETURNED')">
+                        Mark Returned
+                    </button>
+                `;
+            }
+
+            body.innerHTML += `
+                <tr>
+                    <td>${claim.claim_id}</td>
+                    <td>${escapeHTML(claim.claimant)}</td>
+                    <td>${escapeHTML(claim.lost_name)}</td>
+                    <td>${escapeHTML(claim.found_name)}</td>
+                    <td>${escapeHTML(claim.finder_name)}</td>
+                    <td>${escapeHTML(claim.ownership_detail)}</td>
+                    <td>${escapeHTML(claim.claim_status)}</td>
+                    <td>${actions || "No action"}</td>
+                </tr>
+            `;
+        });
+
+    } catch (error) {
+        body.innerHTML =
+            "<tr><td colspan='8'>Error loading claims.</td></tr>";
+    }
+}
+
+async function reviewFound(itemId, status) {
+    if (!confirm("Are you sure you want to " + status + " this report?"))
+        return;
+
+    try {
+        const response = await fetch("api/admin/found-reports", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/x-www-form-urlencoded"
+            },
+            body: new URLSearchParams({
+                itemId: itemId,
+                status: status
+            })
+        });
+
+        const result = await response.json();
+
+        document.getElementById("reportMessage").textContent =
+            result.message || "Request completed.";
+
+        if (response.ok) {
+            loadReports();
+        }
+
+    } catch (error) {
+        alert("Unable to update report.");
+    }
+}
+
+async function reviewClaim(claimId, status) {
+    if (!confirm("Are you sure you want to " + status + " this claim?"))
+        return;
+
+    try {
+        const response = await fetch("api/admin/claims", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/x-www-form-urlencoded"
+            },
+            body: new URLSearchParams({
+                claimId: claimId,
+                status: status
+            })
+        });
+
+        const result = await response.json();
+
+        document.getElementById("claimMessage").textContent =
+            result.message || "Request completed.";
+
+        if (response.ok) {
+            loadClaims();
+        }
+
+    } catch (error) {
+        alert("Unable to update claim.");
+    }
+}
+
+function escapeHTML(value) {
+    return String(value ?? "").replace(/[&<>"']/g, char => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+    })[char]);
+}
+
+async function logout() {
+    window.location.href = "logout";
+}
+
+loadReports();
+loadClaims();
+
+</script>
+
+</body>
+</html>
